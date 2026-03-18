@@ -1,0 +1,804 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Alfie's 2026 Budget Dashboard</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #0d0f1a; --surface: #151826; --surface2: #1d2135; --border: #272b45;
+      --text: #e8eaf6; --muted: #6b7199; --green: #4ade80; --red: #f87171;
+      --blue: #60a5fa; --purple: #a78bfa; --yellow: #fbbf24; --orange: #fb923c;
+      --teal: #2dd4bf; --pink: #f472b6; --indigo: #818cf8;
+    }
+    body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; min-height: 100vh; padding: 20px 24px; }
+
+    /* Header */
+    header { display: flex; align-items: flex-start; justify-content: space-between; margin-bottom: 24px; flex-wrap: wrap; gap: 12px; }
+    .header-left h1 { font-size: 1.5rem; font-weight: 700; }
+    .header-left h1 span { color: var(--yellow); }
+    .header-left p { color: var(--muted); font-size: .82rem; margin-top: 3px; }
+    .verse { background: var(--surface); border: 1px solid var(--border); border-left: 3px solid var(--yellow); border-radius: 8px; padding: 10px 16px; font-size: .78rem; color: var(--muted); max-width: 320px; font-style: italic; }
+    .verse strong { color: var(--yellow); font-style: normal; }
+
+    /* Month Tabs */
+    .month-tabs { display: flex; gap: 8px; margin-bottom: 22px; flex-wrap: wrap; }
+    .mtab {
+      padding: 8px 22px; border-radius: 30px; border: 1px solid var(--border);
+      background: var(--surface); color: var(--muted); font-size: .875rem;
+      cursor: pointer; transition: all .2s; font-weight: 500;
+    }
+    .mtab:hover { border-color: var(--blue); color: var(--text); }
+    .mtab.active { background: var(--blue); border-color: var(--blue); color: #fff; box-shadow: 0 0 16px rgba(96,165,250,.3); }
+
+    /* KPI Grid */
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-bottom: 20px; }
+    .kpi-card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 18px 20px; position: relative; overflow: hidden; transition: transform .2s; }
+    .kpi-card:hover { transform: translateY(-2px); }
+    .kpi-card::before { content:''; position:absolute; top:0;left:0;right:0;height:3px;border-radius:14px 14px 0 0; }
+    .kpi-card.c-income::before  { background: var(--green); }
+    .kpi-card.c-expense::before { background: var(--red); }
+    .kpi-card.c-savings::before { background: var(--blue); }
+    .kpi-card.c-means::before   { background: var(--yellow); }
+    .kpi-card.c-million::before { background: var(--purple); }
+    .kpi-label { font-size: .72rem; color: var(--muted); text-transform: uppercase; letter-spacing: .09em; margin-bottom: 7px; }
+    .kpi-value { font-size: 1.6rem; font-weight: 700; line-height: 1; margin-bottom: 5px; }
+    .kpi-card.c-income  .kpi-value { color: var(--green); }
+    .kpi-card.c-expense .kpi-value { color: var(--red); }
+    .kpi-card.c-savings .kpi-value { color: var(--blue); }
+    .kpi-card.c-means   .kpi-value { color: var(--yellow); }
+    .kpi-card.c-million .kpi-value { color: var(--purple); }
+    .kpi-sub { font-size: .75rem; color: var(--muted); }
+    .up { color: var(--green); } .down { color: var(--red); }
+
+    /* Charts */
+    .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+    .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+    @media(max-width:900px) { .grid-2,.grid-3 { grid-template-columns:1fr; } }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 14px; padding: 20px; transition: box-shadow .2s; }
+    .card:hover { box-shadow: 0 6px 20px rgba(0,0,0,.35); }
+    .card.full { grid-column: 1/-1; }
+    .card-title { font-size: .95rem; font-weight: 600; margin-bottom: 4px; }
+    .card-sub   { font-size: .75rem; color: var(--muted); margin-bottom: 14px; }
+    .chart-wrap { position: relative; }
+
+    /* Means indicator */
+    .means-banner { border-radius: 10px; padding: 10px 14px; font-size: .83rem; font-weight: 500; display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+    .means-banner.good { background: rgba(74,222,128,.1); border: 1px solid rgba(74,222,128,.3); color: var(--green); }
+    .means-banner.bad  { background: rgba(248,113,113,.1); border: 1px solid rgba(248,113,113,.3); color: var(--red); }
+
+    /* Progress bars */
+    .prog-row { display: flex; align-items: center; gap: 10px; margin-bottom: 11px; }
+    .prog-label { font-size: .78rem; color: var(--muted); min-width: 140px; }
+    .prog-track { flex: 1; height: 8px; background: var(--surface2); border-radius: 99px; overflow: hidden; }
+    .prog-fill  { height: 100%; border-radius: 99px; transition: width .8s ease; }
+    .prog-val   { font-size: .75rem; color: var(--text); min-width: 70px; text-align: right; }
+
+    /* Credit utilization */
+    .util-item { margin-bottom: 14px; }
+    .util-header { display: flex; justify-content: space-between; margin-bottom: 5px; font-size: .78rem; }
+    .util-name  { color: var(--text); font-weight: 500; }
+    .util-nums  { color: var(--muted); }
+    .util-track { height: 10px; background: var(--surface2); border-radius: 99px; overflow: hidden; }
+    .util-fill  { height: 100%; border-radius: 99px; transition: width .8s ease; }
+    .fill-low    { background: var(--green); }
+    .fill-medium { background: var(--yellow); }
+    .fill-high   { background: var(--red); }
+
+    /* Table */
+    table { width: 100%; border-collapse: collapse; }
+    thead th { text-align:left; font-size:.72rem; color:var(--muted); text-transform:uppercase; letter-spacing:.07em; padding:7px 10px; border-bottom:1px solid var(--border); }
+    tbody tr { transition: background .15s; }
+    tbody tr:hover { background: var(--surface2); }
+    tbody td { padding: 9px 10px; font-size: .83rem; border-bottom: 1px solid rgba(39,43,69,.5); }
+    tbody tr:last-child td { border-bottom: none; }
+    .pill { display:inline-block; padding:2px 9px; border-radius:20px; font-size:.7rem; font-weight:600; }
+    .pill-green  { background:rgba(74,222,128,.15);  color:var(--green); }
+    .pill-red    { background:rgba(248,113,113,.15); color:var(--red); }
+    .pill-blue   { background:rgba(96,165,250,.15);  color:var(--blue); }
+    .pill-yellow { background:rgba(251,191,36,.15);  color:var(--yellow); }
+    .pill-purple { background:rgba(167,139,250,.15); color:var(--purple); }
+
+    /* Million goal */
+    .million-bar { margin-top: 12px; }
+    .million-track { height: 20px; background: var(--surface2); border-radius: 99px; overflow: hidden; margin-top: 8px; position: relative; }
+    .million-fill { height: 100%; background: linear-gradient(90deg, var(--purple), var(--pink)); border-radius: 99px; transition: width 1s ease; }
+    .million-label { display:flex; justify-content:space-between; font-size:.75rem; color:var(--muted); margin-top:5px; }
+
+    /* Loan/debt section */
+    .debt-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .debt-item { background: var(--surface2); border-radius: 10px; padding: 12px 14px; }
+    .debt-name  { font-size: .75rem; color: var(--muted); margin-bottom: 4px; }
+    .debt-val   { font-size: 1rem; font-weight: 700; }
+    .debt-change { font-size: .72rem; margin-top: 3px; }
+
+    /* Tooltip */
+    .note { background: var(--surface2); border-left: 3px solid var(--indigo); border-radius: 6px; padding: 8px 12px; font-size: .75rem; color: var(--muted); margin-top: 12px; }
+    .note strong { color: var(--text); }
+
+    footer { text-align:center; font-size:.72rem; color:var(--muted); margin-top:24px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="header-left">
+    <h1>✝️ Alfie's <span>2026 Budget</span> Dashboard</h1>
+    <p>Year of the Lord · January – March 2026 · KES</p>
+  </div>
+  <div class="verse">
+    <strong>"The Year of the Lord"</strong><br>
+    Honour the Lord with your wealth…<br>then your barns will be filled to overflowing.
+  </div>
+</header>
+
+<!-- Month Tabs -->
+<div class="month-tabs">
+  <button class="mtab" data-month="jan">January</button>
+  <button class="mtab active" data-month="feb">February</button>
+  <button class="mtab" data-month="mar">March</button>
+</div>
+
+<!-- KPI Row -->
+<div class="kpi-grid">
+  <div class="kpi-card c-income">
+    <div class="kpi-label">Net Income</div>
+    <div class="kpi-value" id="kIncome">—</div>
+    <div class="kpi-sub" id="kIncomeSub">—</div>
+  </div>
+  <div class="kpi-card c-expense">
+    <div class="kpi-label">Total Spend</div>
+    <div class="kpi-value" id="kExpense">—</div>
+    <div class="kpi-sub" id="kExpenseSub">—</div>
+  </div>
+  <div class="kpi-card c-savings">
+    <div class="kpi-label">Saved This Month</div>
+    <div class="kpi-value" id="kSavings">—</div>
+    <div class="kpi-sub" id="kSavingsSub">—</div>
+  </div>
+  <div class="kpi-card c-means">
+    <div class="kpi-label">Budget Balance</div>
+    <div class="kpi-value" id="kMeans">—</div>
+    <div class="kpi-sub" id="kMeansSub">—</div>
+  </div>
+  <div class="kpi-card c-million">
+    <div class="kpi-label">Total Savings Pool</div>
+    <div class="kpi-value" id="kSavingsTotal">—</div>
+    <div class="kpi-sub" id="kSavingsTotalSub">—</div>
+  </div>
+</div>
+
+<!-- Row 1: Income vs Spend trend + Spending Donut -->
+<div class="grid-2">
+  <div class="card full" style="grid-column:unset">
+    <div class="card-title">Monthly Overview — Income vs. Spend</div>
+    <div class="card-sub">All three months side by side · KES</div>
+    <div id="meansBanner" class="means-banner good">✅ Living below your means</div>
+    <div class="chart-wrap" style="height:240px"><canvas id="barChart"></canvas></div>
+  </div>
+  <div class="card">
+    <div class="card-title">Spending by Category</div>
+    <div class="card-sub" id="donutSub">Current month breakdown</div>
+    <div class="chart-wrap" style="height:240px"><canvas id="donutChart"></canvas></div>
+  </div>
+</div>
+
+<!-- Row 2: Budget Allocation (50/30/20) + Credit Utilization -->
+<div class="grid-2">
+  <div class="card">
+    <div class="card-title">50 / 30 / 20 Budget Rule</div>
+    <div class="card-sub">Needs · Wants · Savings vs. your income</div>
+    <div id="splitItems"></div>
+    <div class="note" id="splitNote"></div>
+  </div>
+  <div class="card">
+    <div class="card-title">Wallet Balances</div>
+    <div class="card-sub">Active money across accounts · KES</div>
+    <div id="walletItems"></div>
+  </div>
+</div>
+
+<!-- Row 3: Debt tracker + Savings growth + Million goal -->
+<div class="grid-3">
+  <div class="card">
+    <div class="card-title">Debt Tracker</div>
+    <div class="card-sub">Current outstanding balances · KES</div>
+    <div id="debtItems" class="debt-grid"></div>
+  </div>
+  <div class="card">
+    <div class="card-title">Savings Growth</div>
+    <div class="card-sub">Cumulative savings pool over 2026</div>
+    <div class="chart-wrap" style="height:200px"><canvas id="lineChart"></canvas></div>
+  </div>
+  <div class="card">
+    <div class="card-title">🎯 Journey to 1 Million</div>
+    <div class="card-sub">Total savings vs. KES 1,000,000 goal</div>
+    <div id="millionContent"></div>
+  </div>
+</div>
+
+<!-- Live Transactions Panel -->
+<div class="card" style="margin-bottom:16px" id="livePanel">
+  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:4px">
+    <div>
+      <div class="card-title">📱 Live Transaction Log</div>
+      <div class="card-sub" id="liveStatus">Connecting to Budget Tracker server…</div>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center">
+      <span id="liveDot" style="width:9px;height:9px;border-radius:50%;background:var(--muted);display:inline-block"></span>
+      <button onclick="fetchLive()" style="padding:6px 14px;background:var(--surface2);border:1px solid var(--border);color:var(--text);border-radius:8px;font-size:.78rem;cursor:pointer">↻ Refresh</button>
+      <a href="http://localhost:5050" target="_blank" style="padding:6px 14px;background:var(--blue);color:#fff;border-radius:8px;font-size:.78rem;text-decoration:none;font-weight:600">➕ Add Transaction</a>
+    </div>
+  </div>
+  <div id="liveKpis" style="display:none;gap:10px;margin:14px 0;grid-template-columns:repeat(auto-fit,minmax(130px,1fr))">
+    <div style="background:var(--surface2);border-radius:10px;padding:12px 14px">
+      <div style="font-size:.65rem;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px">This Month Income</div>
+      <div id="liveInc" style="font-size:1.1rem;font-weight:700;color:var(--green)">—</div>
+    </div>
+    <div style="background:var(--surface2);border-radius:10px;padding:12px 14px">
+      <div style="font-size:.65rem;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px">This Month Spent</div>
+      <div id="liveExp" style="font-size:1.1rem;font-weight:700;color:var(--red)">—</div>
+    </div>
+    <div style="background:var(--surface2);border-radius:10px;padding:12px 14px">
+      <div style="font-size:.65rem;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px">Transactions</div>
+      <div id="liveCnt" style="font-size:1.1rem;font-weight:700;color:var(--blue)">—</div>
+    </div>
+    <div style="background:var(--surface2);border-radius:10px;padding:12px 14px">
+      <div style="font-size:.65rem;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;margin-bottom:4px">Net This Month</div>
+      <div id="liveNet" style="font-size:1.1rem;font-weight:700">—</div>
+    </div>
+  </div>
+  <table id="liveTxTable" style="display:none">
+    <thead><tr><th>Date</th><th>Description</th><th>Category</th><th>Account</th><th style="text-align:right">Amount</th></tr></thead>
+    <tbody id="liveTxBody"></tbody>
+  </table>
+  <div id="liveOffline" style="padding:18px 0;text-align:center;color:var(--muted);font-size:.82rem">
+    <div style="font-size:1.4rem;margin-bottom:8px">📴</div>
+    <strong style="color:var(--text)">Budget Tracker not running</strong><br>
+    Double-click <code style="background:var(--surface2);padding:2px 7px;border-radius:5px">Start Budget Tracker.bat</code> on your PC to go live,<br>
+    then click Refresh above.
+  </div>
+</div>
+
+<!-- Spending detail table -->
+<div class="card" style="margin-bottom:16px">
+  <div class="card-title">Spending Breakdown Detail</div>
+  <div class="card-sub" id="tableSub">Category-by-category actuals · KES</div>
+  <table>
+    <thead><tr><th>Category</th><th>Feb Amount</th><th>March Amount</th><th>Change</th><th>Type</th></tr></thead>
+    <tbody id="catTable"></tbody>
+  </table>
+</div>
+
+<footer>Built from your 2026_Budget.xlsx · Data in KES · Dashboard auto-generated by Claude</footer>
+
+<script>
+// ─── RAW DATA ─────────────────────────────────────────────────────────────────
+const D = {
+  jan: {
+    label: 'January',
+    income: 94448,
+    expense: 0, // budget-only, no actuals tracked
+    savings: 0,
+    aboveMeans: -94448, // negative = below means = good
+    savingsTotal: 342761,
+    totalDebt: 170859,
+    incomeBreakdown: [{ name: 'KCB Salary', val: 93998 }, { name: 'Other', val: 450 }],
+    categories: null, // no actuals for Jan
+    creditLimits: [
+      { name: 'Primary (50%)', max: 47224, used: 0, pct: 0.5 },
+      { name: 'Savings (30%)', max: 28334, used: 0, pct: 0.3 },
+      { name: 'Wants (20%)',   max: 18890, used: 0, pct: 0.2 },
+    ],
+    wallet: [
+      { name: 'Mpesa', val: 1155 }, { name: 'Fingo', val: 1042 },
+      { name: 'KCB', val: 117 }, { name: 'Vooma', val: 421 },
+      { name: 'Credit Card', val: 16728 }, { name: 'Mastercard', val: 3236 },
+      { name: 'Kimisitu', val: 13 },
+    ],
+    debts: [
+      { name: 'Card Debt', val: 163272, prev: 0 },
+      { name: 'Others', val: 6400, prev: 0 },
+      { name: 'Student Loan', val: 1187, prev: 0 },
+    ],
+    split: { needs: 0, wants: 0, savings: 0 },
+  },
+  feb: {
+    label: 'February',
+    income: 117448,
+    expense: 179116,
+    savings: 6051,
+    aboveMeans: 61668, // positive = over budget
+    savingsTotal: 356494,
+    totalDebt: 322877,
+    incomeBreakdown: [
+      { name: 'KCB Salary', val: 93998 }, { name: 'Gemal', val: 23000 }, { name: 'Ken', val: 450 }
+    ],
+    categories: [
+      { name: 'House holds',      val: 32160, type: 'needs',   color: '#60a5fa' },
+      { name: 'Fuel',             val: 22063, type: 'needs',   color: '#fb923c' },
+      { name: 'Car expenses',     val: 38186, type: 'needs',   color: '#f87171' },
+      { name: 'Food',             val: 4642,  type: 'needs',   color: '#fbbf24' },
+      { name: 'Loans / Card',     val: 6955,  type: 'needs',   color: '#f472b6' },
+      { name: 'Friends & Family', val: 19282, type: 'wants',   color: '#a78bfa' },
+      { name: 'Happy Outings',    val: 15379, type: 'wants',   color: '#2dd4bf' },
+      { name: 'Shopping',         val: 7428,  type: 'wants',   color: '#818cf8' },
+      { name: 'Girlfriend',       val: 3853,  type: 'wants',   color: '#e879f9' },
+      { name: 'Cloths & Hair',    val: 1813,  type: 'wants',   color: '#34d399' },
+      { name: 'Waste / Charges',  val: 14904, type: 'waste',   color: '#94a3b8' },
+      { name: 'Savings (Kimisitu)',val: 6051, type: 'savings', color: '#4ade80' },
+    ],
+    creditLimits: [
+      { name: 'Primary (50%)', max: 58724, used: 52412, pct: 0.5 },
+      { name: 'Savings (30%)', max: 35234, used: 6051,  pct: 0.3 },
+      { name: 'Wants (20%)',   max: 23490, used: 17023, pct: 0.2 },
+      { name: 'Total (100%)', max: 117448, used: 75486, pct: 1.0 },
+    ],
+    wallet: [
+      { name: 'Mpesa',      val: 12600 }, { name: 'KCB',        val: 86 },
+      { name: 'Vooma',      val: 421 },   { name: 'Netteller',  val: 0 },
+      { name: 'Credit Card',val: 843 },   { name: 'Active Cash', val: 13149 },
+    ],
+    debts: [
+      { name: 'Card Debt',  val: 179157, prev: 163272 },
+      { name: 'KCB',        val: 91720,  prev: 87200 },
+      { name: 'Kimisitu',   val: 52000,  prev: 0 },
+      { name: 'Others',     val: 6400,   prev: 6400 },
+    ],
+    split: { needs: 103006, wants: 62659, savings: 6051 },
+  },
+  mar: {
+    label: 'March',
+    income: 171154,
+    expense: 208770,
+    savings: 1200,
+    aboveMeans: 37616,
+    savingsTotal: 388040,
+    totalDebt: 273419,
+    incomeBreakdown: [
+      { name: 'KCB Salary', val: 144504 }, { name: 'Gemal', val: 22486 },
+      { name: 'HELB refund', val: 3154 }, { name: 'Fingo', val: 1010 }
+    ],
+    categories: [
+      { name: 'House holds',      val: 28502, type: 'needs',   color: '#60a5fa' },
+      { name: 'Fuel',             val: 21027, type: 'needs',   color: '#fb923c' },
+      { name: 'Car expenses',     val: 4263,  type: 'needs',   color: '#f87171' },
+      { name: 'Food',             val: 4106,  type: 'needs',   color: '#fbbf24' },
+      { name: 'Loans / Card',     val: 126395, type: 'needs',  color: '#f472b6' },
+      { name: 'Friends & Family', val: 5924,  type: 'wants',   color: '#a78bfa' },
+      { name: 'Happy Outings',    val: 2310,  type: 'wants',   color: '#2dd4bf' },
+      { name: 'Shopping',         val: 6299,  type: 'wants',   color: '#818cf8' },
+      { name: 'Girlfriend',       val: 2774,  type: 'wants',   color: '#e879f9' },
+      { name: 'Cloths & Hair',    val: 400,   type: 'wants',   color: '#34d399' },
+      { name: 'Waste / Charges',  val: 4200,  type: 'waste',   color: '#94a3b8' },
+      { name: 'Savings (Kimisitu)',val: 1200, type: 'savings', color: '#4ade80' },
+    ],
+    creditLimits: [
+      { name: 'Primary (50%)', max: 85577, used: 41497, pct: 0.5 },
+      { name: 'Savings (30%)', max: 51346, used: 1200,  pct: 0.3 },
+      { name: 'Wants (20%)',   max: 34231, used: 7978,  pct: 0.2 },
+      { name: 'Total (100%)', max: 171154, used: 50675, pct: 1.0 },
+    ],
+    wallet: [
+      { name: 'Mpesa',      val: 13097 }, { name: 'KCB',         val: 216 },
+      { name: 'Vooma',      val: 421 },   { name: 'Credit Card',  val: 6478 },
+      { name: 'Kimisitu FOSA', val: 31421 }, { name: 'Active Cash', val: 13776 },
+    ],
+    debts: [
+      { name: 'Card Debt',  val: 173522, prev: 179157 },
+      { name: 'KCB',        val: 64225,  prev: 91720 },
+      { name: 'Kimisitu',   val: 35672,  prev: 52000 },
+      { name: 'Others/HF',  val: 6400,   prev: 6400 },
+    ],
+    split: { needs: 184293, wants: 17707, savings: 1200 },
+  }
+};
+
+const SAVINGS_HISTORY = [
+  { month: 'Jan', val: 342761 },
+  { month: 'Feb', val: 356494 },
+  { month: 'Mar', val: 388040 },
+];
+
+const MILLION = 1000000;
+
+// ─── CHARTS ───────────────────────────────────────────────────────────────────
+Chart.defaults.color = '#6b7199';
+Chart.defaults.borderColor = '#272b45';
+Chart.defaults.font.family = "'Segoe UI', system-ui, sans-serif";
+
+let barChart, donutChart, lineChart;
+let currentMonth = 'feb';
+
+function fmt(n) {
+  if (n === null || n === undefined) return '—';
+  return 'KES ' + Math.abs(Math.round(n)).toLocaleString();
+}
+function fmtK(n) {
+  if (Math.abs(n) >= 1000) return (n/1000).toFixed(1)+'k';
+  return n.toString();
+}
+
+function animateVal(el, target, prefix='KES ', abs=true) {
+  const dur = 800, start = performance.now();
+  const v = abs ? Math.abs(target) : target;
+  const step = t => {
+    const p = Math.min((t-start)/dur, 1);
+    const e = 1 - Math.pow(1-p, 3);
+    el.textContent = prefix + Math.round(e * v).toLocaleString();
+    if (p < 1) requestAnimationFrame(step);
+  };
+  requestAnimationFrame(step);
+}
+
+function buildBarChart() {
+  if (barChart) barChart.destroy();
+  const months = ['Jan','Feb','Mar'];
+  const incomes  = [D.jan.income, D.feb.income, D.mar.income];
+  const expenses = [D.jan.expense, D.feb.expense, D.mar.expense];
+  const savings  = [D.jan.savings, D.feb.savings, D.mar.savings];
+  barChart = new Chart(document.getElementById('barChart'), {
+    type: 'bar',
+    data: {
+      labels: months,
+      datasets: [
+        { label:'Income',   data:incomes,  backgroundColor:'rgba(74,222,128,.7)',  borderRadius:5 },
+        { label:'Expenses', data:expenses, backgroundColor:'rgba(248,113,113,.7)', borderRadius:5 },
+        { label:'Savings',  data:savings,  type:'line', borderColor:'#60a5fa',
+          backgroundColor:'rgba(96,165,250,.1)', borderWidth:2.5, pointRadius:5,
+          pointBackgroundColor:'#60a5fa', fill:true, tension:.4, yAxisID:'y' }
+      ]
+    },
+    options: {
+      responsive:true, maintainAspectRatio:false,
+      interaction:{ mode:'index', intersect:false },
+      plugins:{
+        legend:{ labels:{ boxWidth:10, padding:14, font:{size:11} } },
+        tooltip:{ callbacks:{ label: c => ` ${c.dataset.label}: KES ${c.parsed.y.toLocaleString()}` } }
+      },
+      scales:{
+        y:{ grid:{color:'#1e2238'}, ticks:{callback:v=>'KES '+fmtK(v)} },
+        x:{ grid:{color:'#1a1d30'} }
+      }
+    }
+  });
+}
+
+function buildDonutChart(d) {
+  if (donutChart) donutChart.destroy();
+  if (!d.categories) {
+    document.getElementById('donutSub').textContent = 'No actuals tracked for January';
+    donutChart = null;
+    return;
+  }
+  document.getElementById('donutSub').textContent = `${d.label} spending breakdown · KES`;
+  donutChart = new Chart(document.getElementById('donutChart'), {
+    type: 'doughnut',
+    data: {
+      labels: d.categories.map(c=>c.name),
+      datasets:[{
+        data: d.categories.map(c=>c.val),
+        backgroundColor: d.categories.map(c=>c.color),
+        borderColor: '#151826', borderWidth:3, hoverOffset:10
+      }]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false, cutout:'62%',
+      plugins:{
+        legend:{ position:'right', labels:{ boxWidth:9, padding:10, font:{size:10} } },
+        tooltip:{ callbacks:{ label: c => {
+          const total = c.dataset.data.reduce((a,b)=>a+b,0);
+          return ` ${c.label}: KES ${c.parsed.toLocaleString()} (${Math.round(c.parsed/total*100)}%)`;
+        }}}
+      }
+    }
+  });
+}
+
+function buildLineChart() {
+  if (lineChart) lineChart.destroy();
+  lineChart = new Chart(document.getElementById('lineChart'), {
+    type:'line',
+    data:{
+      labels: SAVINGS_HISTORY.map(x=>x.month),
+      datasets:[{
+        label:'Total Savings Pool',
+        data: SAVINGS_HISTORY.map(x=>x.val),
+        borderColor:'#a78bfa', backgroundColor:'rgba(167,139,250,.12)',
+        borderWidth:2.5, fill:true, tension:.45,
+        pointRadius:6, pointBackgroundColor:'#a78bfa', pointHoverRadius:8
+      }]
+    },
+    options:{
+      responsive:true, maintainAspectRatio:false,
+      plugins:{
+        legend:{display:false},
+        tooltip:{callbacks:{label:c=>` KES ${c.parsed.y.toLocaleString()}`}}
+      },
+      scales:{
+        y:{grid:{color:'#1e2238'}, ticks:{callback:v=>'KES '+fmtK(v)}},
+        x:{grid:{color:'#1a1d30'}}
+      }
+    }
+  });
+}
+
+function renderSplit(d) {
+  const container = document.getElementById('splitItems');
+  const note = document.getElementById('splitNote');
+  const inc = d.income;
+  const target50 = inc * 0.5, target30 = inc * 0.3, target20 = inc * 0.2;
+  const { needs, wants, savings } = d.split;
+
+  const items = [
+    { label:'Needs (target 50%)',   actual:needs,   target:target50, color:'#60a5fa' },
+    { label:'Wants (target 30%)',   actual:wants,   target:target30, color:'#a78bfa' },
+    { label:'Savings (target 20%)', actual:savings, target:target20, color:'#4ade80' },
+  ];
+
+  container.innerHTML = items.map(item => {
+    const pct = inc > 0 ? Math.min((item.actual/inc)*100, 100) : 0;
+    const tpct = (item.actual/item.target*100).toFixed(0);
+    const over = item.actual > item.target;
+    const fillColor = item.label.includes('Savings') ? (over ? item.color : '#f87171') : (over ? '#f87171' : item.color);
+    return `
+      <div style="margin-bottom:14px">
+        <div style="display:flex;justify-content:space-between;margin-bottom:5px;font-size:.78rem">
+          <span style="color:var(--text)">${item.label}</span>
+          <span style="color:var(--muted)">KES ${item.actual.toLocaleString()} / ${item.target.toLocaleString()} (${tpct}%)</span>
+        </div>
+        <div class="util-track"><div class="util-fill" style="width:${pct}%;background:${fillColor}"></div></div>
+      </div>`;
+  }).join('');
+
+  if (inc === 0) {
+    note.innerHTML = '<strong>January</strong> was budget planning only — no actuals recorded.';
+    return;
+  }
+  const savPct = (savings/inc*100).toFixed(1);
+  const needPct = (needs/inc*100).toFixed(1);
+  note.innerHTML = `<strong>Savings rate:</strong> ${savPct}% of income · <strong>Needs:</strong> ${needPct}% · Target savings = KES ${target20.toLocaleString()}`;
+}
+
+function renderWallet(d) {
+  const container = document.getElementById('walletItems');
+  const maxVal = Math.max(...d.wallet.map(w=>w.val), 1);
+  container.innerHTML = d.wallet.map(w => {
+    const pct = (w.val/maxVal*100).toFixed(0);
+    const color = w.val > 10000 ? '#4ade80' : w.val > 1000 ? '#60a5fa' : '#6b7199';
+    return `
+      <div class="prog-row">
+        <div class="prog-label">${w.name}</div>
+        <div class="prog-track"><div class="prog-fill" style="width:${pct}%;background:${color}"></div></div>
+        <div class="prog-val">KES ${w.val.toLocaleString()}</div>
+      </div>`;
+  }).join('');
+}
+
+function renderDebt(d) {
+  const container = document.getElementById('debtItems');
+  container.innerHTML = d.debts.map(debt => {
+    const change = debt.prev > 0 ? debt.val - debt.prev : null;
+    const arrow = change === null ? '' : change < 0
+      ? `<div class="debt-change up">▼ KES ${Math.abs(change).toLocaleString()} paid down</div>`
+      : change > 0
+      ? `<div class="debt-change down">▲ KES ${change.toLocaleString()} increase</div>`
+      : `<div class="debt-change" style="color:var(--muted)">No change</div>`;
+    const valColor = debt.val > 50000 ? 'var(--red)' : debt.val > 10000 ? 'var(--yellow)' : 'var(--green)';
+    return `
+      <div class="debt-item">
+        <div class="debt-name">${debt.name}</div>
+        <div class="debt-val" style="color:${valColor}">KES ${debt.val.toLocaleString()}</div>
+        ${arrow}
+      </div>`;
+  }).join('');
+}
+
+function renderMillion(d) {
+  const container = document.getElementById('millionContent');
+  const pool = d.savingsTotal;
+  const pct  = Math.min((pool/MILLION)*100, 100).toFixed(1);
+  const remaining = MILLION - pool;
+  container.innerHTML = `
+    <div style="text-align:center;margin-bottom:14px">
+      <div style="font-size:2rem;font-weight:700;color:var(--purple)">KES ${pool.toLocaleString()}</div>
+      <div style="font-size:.78rem;color:var(--muted);margin-top:3px">Total savings pool</div>
+    </div>
+    <div class="million-bar">
+      <div style="display:flex;justify-content:space-between;font-size:.75rem;color:var(--muted);margin-bottom:5px">
+        <span>Progress to 1M</span><span>${pct}%</span>
+      </div>
+      <div class="million-track">
+        <div class="million-fill" style="width:${pct}%"></div>
+      </div>
+      <div class="million-label"><span>KES 0</span><span>KES 1,000,000</span></div>
+    </div>
+    <div style="margin-top:14px;text-align:center">
+      <div style="font-size:.78rem;color:var(--muted)">Still needed</div>
+      <div style="font-size:1.1rem;font-weight:600;color:var(--red);margin-top:2px">KES ${remaining.toLocaleString()}</div>
+    </div>
+    <div class="note" style="margin-top:12px">
+      <strong>Jan→Mar growth:</strong> KES 342,761 → 388,040
+      <span style="color:var(--green)"> (+KES ${(388040-342761).toLocaleString()})</span>
+    </div>`;
+}
+
+function renderCatTable() {
+  const tbody = document.getElementById('catTable');
+  const cats = D.feb.categories;
+  const marCats = D.mar.categories;
+  tbody.innerHTML = cats.map((c,i) => {
+    const mar = marCats[i];
+    const change = mar.val - c.val;
+    const pct = ((change/c.val)*100).toFixed(0);
+    const arrow = change < 0
+      ? `<span class="up">▼ KES ${Math.abs(change).toLocaleString()} (${Math.abs(pct)}%)</span>`
+      : `<span class="down">▲ KES ${change.toLocaleString()} (${pct}%)</span>`;
+    const typeColor = { needs:'pill-blue', wants:'pill-purple', savings:'pill-green', waste:'pill-yellow' };
+    return `<tr>
+      <td>${c.name}</td>
+      <td>KES ${c.val.toLocaleString()}</td>
+      <td>KES ${mar.val.toLocaleString()}</td>
+      <td>${arrow}</td>
+      <td><span class="pill ${typeColor[c.type] || 'pill-blue'}">${c.type}</span></td>
+    </tr>`;
+  }).join('');
+}
+
+function updateKPIs(d) {
+  animateVal(document.getElementById('kIncome'), d.income);
+  document.getElementById('kIncomeSub').innerHTML = d.incomeBreakdown.map(s=>`${s.name}: KES ${s.val.toLocaleString()}`).join(' · ');
+
+  const expEl = document.getElementById('kExpense');
+  const subEx = document.getElementById('kExpenseSub');
+  if (d.expense === 0) {
+    expEl.textContent = 'Budget only';
+    expEl.style.fontSize = '1.1rem';
+    subEx.textContent = 'No actuals tracked for Jan';
+  } else {
+    animateVal(expEl, d.expense);
+    expEl.style.fontSize = '1.6rem';
+    const rate = ((d.expense/d.income)*100).toFixed(1);
+    subEx.innerHTML = `<span class="${d.expense > d.income ? 'down':'up'}">${rate}% of income</span>`;
+  }
+
+  animateVal(document.getElementById('kSavings'), d.savings);
+  const savRate = d.income > 0 ? ((d.savings/d.income)*100).toFixed(1) : '0';
+  document.getElementById('kSavingsSub').innerHTML = `<span class="${+savRate >= 20 ? 'up':'down'}">${savRate}% savings rate</span>`;
+
+  const meansEl = document.getElementById('kMeans');
+  const meansSub = document.getElementById('kMeansSub');
+  if (d.aboveMeans < 0) {
+    meansEl.textContent = 'KES ' + Math.abs(d.aboveMeans).toLocaleString();
+    meansEl.style.color = 'var(--green)';
+    meansSub.innerHTML = '<span class="up">✅ Below means — great!</span>';
+  } else if (d.aboveMeans === 0 && d.expense === 0) {
+    meansEl.textContent = 'N/A';
+    meansEl.style.color = 'var(--muted)';
+    meansSub.textContent = 'Budget planning month';
+  } else {
+    meansEl.textContent = 'KES ' + d.aboveMeans.toLocaleString();
+    meansEl.style.color = 'var(--red)';
+    meansSub.innerHTML = '<span class="down">⚠️ Over budget this month</span>';
+  }
+
+  animateVal(document.getElementById('kSavingsTotal'), d.savingsTotal);
+  const change = d === D.jan ? 0 : d === D.feb ? (D.feb.savingsTotal - D.jan.savingsTotal) : (D.mar.savingsTotal - D.feb.savingsTotal);
+  document.getElementById('kSavingsTotalSub').innerHTML = change > 0
+    ? `<span class="up">▲ KES ${change.toLocaleString()} this month</span>`
+    : `<span style="color:var(--muted)">Opening balance</span>`;
+}
+
+function updateMeansBanner(d) {
+  const banner = document.getElementById('meansBanner');
+  if (d.aboveMeans < 0) {
+    banner.className = 'means-banner good';
+    banner.textContent = `✅ ${d.label}: Living BELOW your means by KES ${Math.abs(d.aboveMeans).toLocaleString()} — Keep it up!`;
+  } else if (d.expense === 0) {
+    banner.className = 'means-banner good';
+    banner.textContent = `📋 January was budget planning only — no actual spend tracked yet.`;
+  } else {
+    banner.className = 'means-banner bad';
+    banner.textContent = `⚠️ ${d.label}: Spent KES ${d.aboveMeans.toLocaleString()} ABOVE your income — review and adjust.`;
+  }
+}
+
+function render(month) {
+  currentMonth = month;
+  const d = D[month];
+  updateKPIs(d);
+  updateMeansBanner(d);
+  buildDonutChart(d);
+  renderSplit(d);
+  renderWallet(d);
+  renderDebt(d);
+  renderMillion(d);
+}
+
+// ─── INIT ─────────────────────────────────────────────────────────────────────
+buildBarChart();
+buildLineChart();
+renderCatTable();
+render('feb');
+
+document.querySelectorAll('.mtab').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.mtab').forEach(b=>b.classList.remove('active'));
+    btn.classList.add('active');
+    render(btn.dataset.month);
+  });
+});
+
+// ─── LIVE TRANSACTION LOG ─────────────────────────────────────────────────────
+async function fetchLive() {
+  const dot      = document.getElementById('liveDot');
+  const status   = document.getElementById('liveStatus');
+  const offline  = document.getElementById('liveOffline');
+  const kpis     = document.getElementById('liveKpis');
+  const table    = document.getElementById('liveTxTable');
+  const tbody    = document.getElementById('liveTxBody');
+
+  try {
+    const res  = await fetch('http://localhost:5050/transactions.json', { signal: AbortSignal.timeout(2500) });
+    const txs  = await res.json();
+
+    // Filter to current calendar month
+    const now      = new Date();
+    const ym       = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}`;
+    const monthTxs = txs.filter(t => t.date.startsWith(ym));
+
+    const income  = monthTxs.filter(t=>t.type==='income').reduce((a,t)=>a+t.amount,0);
+    const expense = monthTxs.filter(t=>t.type!=='income').reduce((a,t)=>a+t.amount,0);
+    const net     = income - expense;
+    const cnt     = monthTxs.length;
+
+    // Update KPI mini-cards
+    document.getElementById('liveInc').textContent = 'KES ' + income.toLocaleString();
+    document.getElementById('liveExp').textContent = 'KES ' + expense.toLocaleString();
+    document.getElementById('liveCnt').textContent = cnt + ' logged';
+    const netEl = document.getElementById('liveNet');
+    netEl.textContent = (net >= 0 ? '+' : '') + 'KES ' + net.toLocaleString();
+    netEl.style.color = net >= 0 ? 'var(--green)' : 'var(--red)';
+
+    // Build rows (most recent first, max 30)
+    const recent = [...txs].reverse().slice(0, 30);
+    tbody.innerHTML = recent.length === 0
+      ? '<tr><td colspan="5" style="color:var(--muted);padding:16px;text-align:center">No transactions logged yet — tap ➕ Add Transaction to start!</td></tr>'
+      : recent.map(t => {
+          const colour = t.type === 'income' ? 'var(--green)' : 'var(--red)';
+          const sign   = t.type === 'income' ? '+' : '-';
+          return `<tr>
+            <td style="color:var(--muted)">${t.date} ${t.time}</td>
+            <td>${t.description || '—'}</td>
+            <td style="font-size:.75rem;color:var(--muted)">${t.category}</td>
+            <td style="font-size:.75rem;color:var(--muted)">${t.account}</td>
+            <td style="text-align:right;color:${colour};font-weight:600">${sign}KES ${t.amount.toLocaleString()}</td>
+          </tr>`;
+        }).join('');
+
+    // Show live UI
+    dot.style.background = '#4ade80';
+    dot.style.boxShadow  = '0 0 6px #4ade80';
+    status.textContent   = `Live · ${txs.length} total transactions · last refresh ${now.toLocaleTimeString()}`;
+    offline.style.display = 'none';
+    kpis.style.display    = 'grid';
+    table.style.display   = 'table';
+
+  } catch {
+    dot.style.background = 'var(--muted)';
+    dot.style.boxShadow  = 'none';
+    status.textContent   = 'Server offline — start Budget Tracker.bat to go live';
+    offline.style.display = 'block';
+    kpis.style.display    = 'none';
+    table.style.display   = 'none';
+  }
+}
+
+// Auto-fetch on load and every 30 seconds
+fetchLive();
+setInterval(fetchLive, 30000);
+</script>
+</body>
+</html>
